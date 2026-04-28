@@ -1,0 +1,40 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.11
+    commands:
+      - pip install boto3 --quiet
+
+  pre_build:
+    commands:
+      - echo "Validando archivos del proyecto"
+      - test -f app/crear_tabla.py || exit 1
+      - test -f app/modificar.py   || exit 1
+      - test -f app/filtrar.py     || exit 1
+      - echo "Archivos validados"
+
+  build:
+    commands:
+      - echo "Paso 1 — Crear tabla y cargar 50 clientes en DynamoDB"
+      - cd app && python crear_tabla.py
+      - echo "Paso 2 — Aplicar modificaciones y registrar cambios"
+      - python modificar.py
+      - echo "Paso 3 — Filtrar clientes Premium activos y exportar"
+      - python filtrar.py
+      - cd ..
+      - echo "Archivos generados:"
+      - ls -la app/
+
+  post_build:
+    commands:
+      - echo "Subiendo archivos filtrados al bucket S3"
+      - aws s3 cp app/clientes_filtrados.txt s3://$BUCKET_NAME/clientes_filtrados.txt
+      - aws s3 cp app/cambios.txt            s3://$BUCKET_NAME/cambios.txt
+      - echo "Archivos disponibles en s3://$BUCKET_NAME/"
+
+artifacts:
+  files:
+    - app/clientes_filtrados.txt
+    - app/cambios.txt
